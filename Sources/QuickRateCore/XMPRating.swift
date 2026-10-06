@@ -32,7 +32,8 @@ public struct RatingField: Equatable, Sendable {
 /// Reads and writes `xmp:Rating` by overwriting its digit in place, so the file never changes size and
 /// nothing else in it moves. Only works when the camera has already written a rating field.
 public enum XMPRating {
-    static let headSizes = [256 * 1024, 4 * 1024 * 1024]
+    // XMP sits in an APP segment near the start of a JPEG (or of a RAF's embedded JPEG), so 1 MB is plenty.
+    static let headSizes = [128 * 1024, 1024 * 1024]
 
     private static let packetBegin = Array("<?xpacket begin=".utf8)
     private static let packetEnd = Array("<?xpacket end=".utf8)

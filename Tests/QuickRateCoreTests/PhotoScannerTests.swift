@@ -25,6 +25,7 @@ final class PhotoScannerTests: XCTestCase {
         XCTAssertEqual(photos[1].files.map(\.pathExtension), ["RAF"])
         XCTAssertEqual(photos[2].files.map(\.pathExtension), ["JPG", "RAF"])
         XCTAssertEqual(photos[2].displayURL.pathExtension, "JPG")
+        XCTAssertTrue(photos.allSatisfy { $0.date != nil })
     }
 
     func testDetectsCardByDCIMFolder() {

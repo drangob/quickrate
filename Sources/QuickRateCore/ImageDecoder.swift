@@ -27,6 +27,30 @@ public enum ImageDecoder {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
+    /// A small image for a thumbnail grid. Uses a thumbnail stored in the file when there is one, so it only
+    /// decodes the whole image as a last resort.
+    public static func thumbnail(_ url: URL, maxPixelSize: Int) -> CGImage? {
+        guard let source = imageSource(for: url) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    public static func decode(jpeg data: Data, maxPixelSize: Int) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
     /// RAFs are shown via their embedded JPEG: macOS can't develop every Fuji body's raw data, and the
     /// embedded JPEG is much faster to decode anyway.
     private static func imageSource(for url: URL) -> CGImageSource? {
