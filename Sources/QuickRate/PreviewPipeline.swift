@@ -89,8 +89,10 @@ final class PreviewPipeline {
         let url = photo.displayURL
         let size = Int(max(preview.fullPixelSize.width, preview.fullPixelSize.height))
         let operation = BlockOperation()
-        operation.addExecutionBlock { [unowned operation] in
-            guard !operation.isCancelled, let image = ImageDecoder.decode(url, maxPixelSize: size) else { return }
+        // Weak avoids a retain cycle; rebinding it strongly keeps the operation alive for the identity check on
+        // the main queue, which can run after the queue has finished with it and the pipeline has moved on.
+        operation.addExecutionBlock { [weak operation] in
+            guard let operation, !operation.isCancelled, let image = ImageDecoder.decode(url, maxPixelSize: size) else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.fullInFlight?.operation === operation else { return }
                 self.fullInFlight = nil
@@ -115,8 +117,8 @@ final class PreviewPipeline {
         let size = maxPixelSize
         let url = photo.displayURL
         let operation = BlockOperation()
-        operation.addExecutionBlock { [unowned operation] in
-            guard !operation.isCancelled else { return }
+        operation.addExecutionBlock { [weak operation] in
+            guard let operation, !operation.isCancelled else { return }
             var preview: Preview?
             var needsStoring = false
             if let fullPixelSize = ImageDecoder.orientedPixelSize(of: url) {
