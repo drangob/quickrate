@@ -2,36 +2,32 @@ import AppKit
 import QuickRateCore
 
 final class ViewerWindowController: NSWindowController {
-    private static let emptyMessage = "Insert an SD card, or press ⌘O to open a folder."
+    /// Asks the app to open the browser, with a filter to apply or nil to keep the current one.
+    var onBrowse: ((PhotoFilter?) -> Void)?
 
-    private(set) var root: URL?
-
+    private let library: PhotoLibrary
     private let pipeline: PreviewPipeline
     private let scrollView = ZoomScrollView()
     private let canvas = ImageCanvasView()
     private let hud = HUDView()
     private let commandBar = CommandBarView()
-    private let statusLabel = NSTextField(labelWithString: ViewerWindowController.emptyMessage)
-    // Serial, so reads and writes for a photo happen in the order they were asked for.
-    private let ratingQueue = DispatchQueue(label: "quickrate.ratings", qos: .userInitiated)
+    private let statusLabel = NSTextField(labelWithString: PhotoLibrary.emptyMessage)
 
-    private var photos: [Photo] = []
+    /// The photos the arrow keys step through: the whole library, or the browser's matches when opened from there.
+    private var sequence: [Photo] = []
+    private var filter: PhotoFilter?
     private var index = 0
     private var direction = 1
     private var displayedID: String?
     private var resetZoomOnNextDisplay = true
-    private var ratings: [String: Int] = [:]
-    private var unratable: Set<String> = []
-    private var tags: [String: [FinderTag]] = [:]
-    private var metadataLoaded: Set<String> = []
-    private var metadataReads: Set<String> = []
     private var keyMonitor: Any?
 
     private var currentPhoto: Photo? {
-        photos.indices.contains(index) ? photos[index] : nil
+        sequence.indices.contains(index) ? sequence[index] : nil
     }
 
-    init(pipeline: PreviewPipeline) {
+    init(library: PhotoLibrary, pipeline: PreviewPipeline) {
+        self.library = library
         self.pipeline = pipeline
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860),
@@ -44,6 +40,7 @@ final class ViewerWindowController: NSWindowController {
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = .black
         window.minSize = NSSize(width: 480, height: 320)
+        window.isReleasedWhenClosed = false
         window.center()
         window.setFrameAutosaveName("Viewer")
         super.init(window: window)
@@ -58,6 +55,11 @@ final class ViewerWindowController: NSWindowController {
             guard let self else { return event }
             return MainActor.assumeIsolated { self.handleKey(event) } ? nil : event
         }
+
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(libraryPhotosChanged), name: .libraryPhotosChanged, object: library)
+        center.addObserver(self, selector: #selector(libraryMetadataChanged(_:)), name: .libraryMetadataChanged, object: library)
+        center.addObserver(self, selector: #selector(libraryError(_:)), name: .libraryError, object: library)
     }
 
     required init?(coder: NSCoder) {
@@ -98,65 +100,77 @@ final class ViewerWindowController: NSWindowController {
         ])
     }
 
-    // MARK: Opening
+    // MARK: Library
 
-    func open(_ folder: URL) {
-        reset()
-        root = folder
-        window?.title = folder.lastPathComponent
-        statusLabel.stringValue = "Reading \(folder.lastPathComponent)…"
-        statusLabel.isHidden = false
-        DispatchQueue.global(qos: .userInitiated).async {
-            let found = PhotoScanner.scan(folder)
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.root == folder else { return }
-                self.photosLoaded(found, in: folder)
-            }
-        }
-    }
-
-    func close(message: String) {
-        reset()
-        commandBar.close()
-        window?.title = "QuickRate"
-        statusLabel.stringValue = message
-        statusLabel.isHidden = false
-    }
-
-    private func reset() {
+    @objc private func libraryPhotosChanged() {
         pipeline.reset()
-        root = nil
-        photos = []
+        filter = nil
+        sequence = library.photos
         index = 0
         displayedID = nil
-        ratings = [:]
-        unratable = []
-        tags = [:]
-        metadataLoaded = []
-        metadataReads = []
         resetZoomOnNextDisplay = true
         canvas.image = nil
-        hud.isHidden = true
         hud.clearMessage()
-        window?.subtitle = ""
+        window?.title = library.root?.lastPathComponent ?? "QuickRate"
+
+        switch library.status {
+        case .empty(let message), .loading(let message):
+            commandBar.close()
+            statusLabel.stringValue = message
+            statusLabel.isHidden = false
+            hud.isHidden = true
+            window?.subtitle = ""
+        case .ready:
+            statusLabel.isHidden = true
+            hud.isHidden = false
+            window?.subtitle = "\(sequence.count) photos"
+            showCurrent()
+        }
     }
 
-    private func photosLoaded(_ found: [Photo], in folder: URL) {
-        photos = found
-        guard !found.isEmpty else {
-            statusLabel.stringValue = "No JPEG or RAF files in \(folder.lastPathComponent)."
-            return
+    @objc private func libraryMetadataChanged(_ notification: Notification) {
+        guard let photo = currentPhoto, let ids = notification.userInfo?["ids"] as? Set<String>, ids.contains(photo.id) else { return }
+        updateHUD()
+    }
+
+    @objc private func libraryError(_ notification: Notification) {
+        guard let message = notification.userInfo?["message"] as? String else { return }
+        hud.flash(message, isError: true)
+    }
+
+    /// Steps through `photos` (the browser's matches for `filter`) instead of the whole library.
+    func show(_ photos: [Photo], startingAt photo: Photo, filter: PhotoFilter) {
+        guard let start = photos.firstIndex(of: photo) else { return }
+        if filter.isEmpty {
+            self.filter = nil
+            sequence = library.photos
+            index = sequence.firstIndex(of: photo) ?? 0
+        } else {
+            self.filter = filter
+            sequence = photos
+            index = start
+            hud.flash("Showing \(photos.count) photos: \(filter.summary). Esc shows all.", isError: false)
         }
-        statusLabel.isHidden = true
-        hud.isHidden = false
-        window?.subtitle = "\(found.count) photos"
+        window?.subtitle = "\(sequence.count) photos"
+        showCurrent()
+        showWindow(nil)
+    }
+
+    @objc func showAllPhotos(_ sender: Any?) {
+        guard filter != nil else { return }
+        let current = currentPhoto
+        filter = nil
+        sequence = library.photos
+        index = current.flatMap { sequence.firstIndex(of: $0) } ?? 0
+        window?.subtitle = "\(sequence.count) photos"
+        hud.flash("Showing all \(sequence.count) photos", isError: false)
         showCurrent()
     }
 
     // MARK: Navigation
 
     private func handleKey(_ event: NSEvent) -> Bool {
-        guard event.window === window, !commandBar.isActive, !photos.isEmpty,
+        guard event.window === window, !commandBar.isActive, !sequence.isEmpty,
               event.modifierFlags.intersection([.command, .control, .option]).isEmpty
         else { return false }
 
@@ -164,19 +178,22 @@ final class ViewerWindowController: NSWindowController {
         case .leftArrow?: move(by: -1); return true
         case .rightArrow?: move(by: 1); return true
         case .home?: jump(to: 0); return true
-        case .end?: jump(to: photos.count - 1); return true
+        case .end?: jump(to: sequence.count - 1); return true
         default: break
         }
-
+        if event.keyCode == 53, filter != nil {
+            showAllPhotos(nil)
+            return true
+        }
         if let characters = event.charactersIgnoringModifiers, let digit = Int(characters), (0...5).contains(digit) {
-            if !event.isARepeat { setRating(digit) }
+            if !event.isARepeat, let photo = currentPhoto { library.setRating(digit, for: [photo]) }
             return true
         }
         return false
     }
 
     private func move(by delta: Int) {
-        guard photos.count > 1 else { return }
+        guard sequence.count > 1 else { return }
         direction = delta > 0 ? 1 : -1
         let target = wrapped(index + delta)
         if delta > 0 && target < index {
@@ -189,22 +206,22 @@ final class ViewerWindowController: NSWindowController {
     }
 
     private func jump(to target: Int) {
-        guard photos.indices.contains(target), target != index else { return }
+        guard sequence.indices.contains(target), target != index else { return }
         direction = target > index ? 1 : -1
         index = target
         showCurrent()
     }
 
     private func wrapped(_ position: Int) -> Int {
-        (position % photos.count + photos.count) % photos.count
+        (position % sequence.count + sequence.count) % sequence.count
     }
 
     private func showCurrent() {
         guard let photo = currentPhoto else { return }
         pipeline.releaseFullImage(unless: photo)
         pipeline.prefetch(prefetchOrder())
-        loadMetadata(photo)
-        loadMetadata(photos[wrapped(index + direction)])
+        library.load(photo)
+        library.load(sequence[wrapped(index + direction)])
 
         if let preview = pipeline.preview(for: photo) {
             display(photo, preview)
@@ -223,7 +240,7 @@ final class ViewerWindowController: NSWindowController {
         return [0, d, 2 * d, 3 * d, -d, 4 * d, -2 * d]
             .map { wrapped(index + $0) }
             .filter { seen.insert($0).inserted }
-            .map { photos[$0] }
+            .map { sequence[$0] }
     }
 
     private func display(_ photo: Photo, _ preview: Preview) {
@@ -284,82 +301,29 @@ final class ViewerWindowController: NSWindowController {
         case .success(let parsed): command = parsed
         case .failure(let error): return error.message
         }
-        guard !photos.isEmpty else { return "No photos are open." }
+        if case .browse(let filter) = command {
+            onBrowse?(filter)
+            return nil
+        }
+        guard let photo = currentPhoto else { return "No photos are open." }
 
         switch command {
         case .rate(let rating):
-            setRating(rating)
+            library.setRating(rating, for: [photo])
         case .tag(let change):
-            changeTags(change)
+            library.changeTags(change, for: [photo])
         case .goTo(let target):
-            guard let found = target.index(in: photos) else {
+            guard let found = target.index(in: sequence) else {
                 switch target {
-                case .number(let number): return "There's no photo \(number). This folder has \(photos.count)."
-                case .name(let name): return "No photo matches “\(name)”."
+                case .number(let number): return "There's no photo \(number). There are \(sequence.count) here."
+                case .name(let name): return "No photo matches “\(name)”\(filter == nil ? "" : " in this filtered set")."
                 }
             }
             jump(to: found)
+        case .browse:
+            break
         }
         return nil
-    }
-
-    // MARK: Ratings
-
-    private func loadMetadata(_ photo: Photo) {
-        guard !metadataLoaded.contains(photo.id), !metadataReads.contains(photo.id) else { return }
-        metadataReads.insert(photo.id)
-        let url = photo.displayURL
-        ratingQueue.async {
-            let rating = Result { try XMPRating.read(url) }
-            let fileTags = (try? FinderTags.read(url)) ?? []
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.metadataReads.remove(photo.id) != nil else { return }
-                self.metadataLoaded.insert(photo.id)
-                // A rating or tag set while this read was queued is newer than what the read saw.
-                if self.ratings[photo.id] == nil {
-                    switch rating {
-                    case .success(let value?): self.ratings[photo.id] = value
-                    default: self.unratable.insert(photo.id)
-                    }
-                }
-                if self.tags[photo.id] == nil { self.tags[photo.id] = fileTags }
-                if photo.id == self.currentPhoto?.id { self.updateHUD() }
-            }
-        }
-    }
-
-    private func setRating(_ rating: Int) {
-        guard let photo = currentPhoto else { return }
-        if unratable.contains(photo.id) {
-            hud.flash("\(photo.name) has no rating field to write to", isError: true)
-            return
-        }
-        let previous = ratings[photo.id]
-        ratings[photo.id] = rating
-        updateHUD()
-
-        ratingQueue.async {
-            var failures: [String] = []
-            for file in photo.files {
-                do {
-                    try XMPRating.write(rating, to: file)
-                } catch {
-                    failures.append("\(file.pathExtension.uppercased()): \(error.localizedDescription)")
-                }
-            }
-            DispatchQueue.main.async { [weak self] in
-                self?.ratingWritten(photo, rating: rating, previous: previous, failures: failures)
-            }
-        }
-    }
-
-    private func ratingWritten(_ photo: Photo, rating: Int, previous: Int?, failures: [String]) {
-        guard !failures.isEmpty else { return }
-        if failures.count == photo.files.count, ratings[photo.id] == rating {
-            ratings[photo.id] = previous
-        }
-        if photo.id == currentPhoto?.id { updateHUD() }
-        hud.flash("\(photo.name) — \(failures.joined(separator: "; "))", isError: true)
     }
 
     // MARK: Tags
@@ -367,70 +331,46 @@ final class ViewerWindowController: NSWindowController {
     @objc func toggleTag(_ sender: NSMenuItem) {
         guard let photo = currentPhoto, FinderTag.standard.indices.contains(sender.tag) else { return }
         let tag = FinderTag.standard[sender.tag]
-        let hasTag = currentTags(of: photo).contains { $0.matches(tag) }
-        changeTags(hasTag ? .remove([tag]) : .add([tag]))
+        let hasTag = library.tags(for: photo).contains { $0.matches(tag) }
+        library.changeTags(hasTag ? .remove([tag]) : .add([tag]), for: [photo])
     }
 
     @objc func removeAllTags(_ sender: Any?) {
-        changeTags(.clear)
-    }
-
-    private func currentTags(of photo: Photo) -> [FinderTag] {
-        tags[photo.id] ?? (try? FinderTags.read(photo.displayURL)) ?? []
-    }
-
-    private func changeTags(_ change: TagChange) {
         guard let photo = currentPhoto else { return }
-        tags[photo.id] = change.applied(to: currentTags(of: photo))
-        updateHUD()
-
-        ratingQueue.async {
-            var failures: [String] = []
-            for file in photo.files {
-                do {
-                    try FinderTags.update(file, with: change)
-                } catch {
-                    failures.append("\(file.pathExtension.uppercased()): \(error.localizedDescription)")
-                }
-            }
-            let onDisk = failures.isEmpty ? nil : try? FinderTags.read(photo.displayURL)
-            DispatchQueue.main.async { [weak self] in
-                guard let self, !failures.isEmpty else { return }
-                if let onDisk { self.tags[photo.id] = onDisk }
-                if photo.id == self.currentPhoto?.id { self.updateHUD() }
-                self.hud.flash("\(photo.name) tags — \(failures.joined(separator: "; "))", isError: true)
-            }
-        }
+        library.changeTags(.clear, for: [photo])
     }
 
     // MARK: HUD
 
     private func updateHUD() {
         guard let photo = currentPhoto else { return }
+        let metadata = library.metadata(for: photo)
         let rating: RatingDisplay
-        if let value = ratings[photo.id] {
+        if let value = metadata?.rating {
             rating = value < 0 ? .rejected : .rated(min(value, 5))
         } else {
-            rating = unratable.contains(photo.id) ? .unavailable : .loading
+            rating = library.isInspected(photo) ? .unavailable : .loading
         }
         let kinds = photo.files.map { $0.pathExtension.uppercased() }.joined(separator: "+")
         let zoom = scrollView.isFitted ? "Fit" : "\(Int((scrollView.magnification / scrollView.actualSizeMagnification * 100).rounded()))%"
-        hud.update(name: photo.name, rating: rating, tags: tags[photo.id] ?? [], detail: "\(index + 1) / \(photos.count)  ·  \(kinds)  ·  \(zoom)")
+        let position = filter.map { "\(index + 1) / \(sequence.count) in \($0.summary)" } ?? "\(index + 1) / \(sequence.count)"
+        hud.update(name: photo.name, rating: rating, tags: metadata?.tags ?? [], detail: "\(position)  ·  \(kinds)  ·  \(zoom)")
     }
 }
 
 extension ViewerWindowController: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(showAllPhotos(_:)) { return filter != nil }
         guard let photo = currentPhoto else { return item.action != #selector(toggleTag(_:)) && item.action != #selector(removeAllTags(_:)) }
         if item.action == #selector(toggleTag(_:)), FinderTag.standard.indices.contains(item.tag) {
             let tag = FinderTag.standard[item.tag]
-            item.state = (tags[photo.id] ?? []).contains { $0.matches(tag) } ? .on : .off
+            item.state = (library.metadata(for: photo)?.tags ?? []).contains { $0.matches(tag) } ? .on : .off
         }
         return true
     }
 }
 
-private extension NSLayoutConstraint {
+extension NSLayoutConstraint {
     func withPriority(_ priority: NSLayoutConstraint.Priority) -> NSLayoutConstraint {
         self.priority = priority
         return self

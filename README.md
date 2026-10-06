@@ -20,6 +20,8 @@ It opens a mounted card with a `DCIM` folder automatically. Otherwise press ⌘O
 | 0–5 | Set the rating on the JPEG and RAF |
 | ⌃1–⌃7 | Toggle the Red, Orange, Yellow, Green, Blue, Purple or Grey tag |
 | ⌃0 | Remove all tags |
+| ⌘B | Browse: a filterable thumbnail grid |
+| Esc | In the viewer, leave a filtered set and show all photos again |
 | ⌘K | Command bar |
 | ⌘L | Go to photo (opens the command bar with `go to ` typed) |
 | Pinch, mouse wheel, ⌘-scroll | Zoom around the pointer |
@@ -35,10 +37,21 @@ It opens a mounted card with a `DCIM` folder automatically. Otherwise press ⌘O
 | `go to <number or name>` | `goto`, `go`, `g`, or just the number | Jumps to a photo by its position (as shown in the HUD) or file name, e.g. `go to 120` or `g DSCF1401` |
 | `tag <colour or name>…` | `t` | Adds tags, e.g. `tag red`, `t green keeper`. Colour names map to Finder's colour tags; anything else becomes a plain named tag |
 | `untag [<colour or name>… \| all]` | `ut` | Removes the named tags, or all of them with `untag` or `untag all` |
+| `browse [filter…]` | `b`, `filter`, `f` | Opens the browser filtered, e.g. `f 3+ red`. `3` or `3*` is exactly three stars, `3+` three or more, `3-` three or fewer, `unrated` none; colour or tag names match any of them, or all with `all`; `jpg`, `raf` or `pairs` filter by file. `browse reset` clears the filter |
 
 Tab completes the highlighted command, ↑/↓ change it, Esc closes the bar.
 
 When zoomed in, flicking between same-sized photos keeps the zoom and position, so you can compare focus across a burst.
+
+## Browse
+
+⌘B opens a Finder-style grid of the card. The bar along the top filters by rating (at least, exactly or at most a number of stars, or unrated), by Finder tags (any or all of the chosen ones), by file kind and by name. The first time it opens it reads the start of every photo for its rating, tags and the small preview Fuji cameras embed, so the grid fills in over a few seconds without reading the full images.
+
+- Number keys and ⌃1–⌃7 / ⌃0 rate and tag every selected photo.
+- Double-click or Return opens the viewer, where the arrow keys then step through just the matching photos.
+- Drag photos out to upload or copy them. Each drag carries the JPG, or the RAF when there's no JPG.
+- Show in Finder selects the selected photos (or all matches) in a Finder window.
+- ⌘= / ⌘- or the slider change the thumbnail size, and ⌘F jumps to the name search.
 
 ## How ratings are written
 

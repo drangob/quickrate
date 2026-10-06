@@ -4,6 +4,8 @@ public enum Command: Equatable, Sendable {
     case rate(Int)
     case goTo(PhotoTarget)
     case tag(TagChange)
+    /// nil opens the browser without changing its filter.
+    case browse(PhotoFilter?)
 }
 
 public enum PhotoTarget: Equatable, Sendable {
@@ -23,7 +25,7 @@ public enum PhotoTarget: Equatable, Sendable {
 }
 
 public struct CommandSpec: Equatable, Sendable {
-    public enum Kind: Sendable { case rate, goTo, tag, untag }
+    public enum Kind: Sendable { case rate, goTo, tag, untag, browse }
 
     public let kind: Kind
     public let name: String
@@ -42,7 +44,7 @@ public enum CommandError: Error, Equatable {
     public var message: String {
         switch self {
         case .empty: ""
-        case .unknown(let word): "Unknown command “\(word)”. Try rate, go to, tag or untag."
+        case .unknown(let word): "Unknown command “\(word)”. Try rate, go to, tag, untag or browse."
         case .usage(let spec): "Usage: \(spec.usage)"
         }
     }
@@ -54,6 +56,7 @@ public enum CommandParser {
         CommandSpec(kind: .goTo, name: "go to", aliases: ["goto", "go", "g"], usage: "go to <number or name>", summary: "Jump to a photo"),
         CommandSpec(kind: .tag, name: "tag", aliases: ["t"], usage: "tag <colour or name>…", summary: "Add Finder tags to this photo"),
         CommandSpec(kind: .untag, name: "untag", aliases: ["ut"], usage: "untag [<colour or name>… | all]", summary: "Remove Finder tags"),
+        CommandSpec(kind: .browse, name: "browse", aliases: ["b", "filter", "f"], usage: "browse [3 | 3+ | 3-] [tags…] [any | all] [jpg | raf | pairs]", summary: "Show matching photos in the browser"),
     ]
 
     public static func parse(_ input: String) -> Result<Command, CommandError> {
@@ -79,6 +82,11 @@ public enum CommandParser {
         case .untag:
             if words.isEmpty || words.map({ $0.lowercased() }) == ["all"] { return .success(.tag(.clear)) }
             return .success(.tag(.remove(words.map(FinderTag.named))))
+        case .browse:
+            if words.isEmpty { return .success(.browse(nil)) }
+            if words.map({ $0.lowercased() }) == ["reset"] { return .success(.browse(PhotoFilter())) }
+            guard let filter = PhotoFilter.parse(words) else { return .failure(.usage(spec)) }
+            return .success(.browse(filter))
         }
     }
 
