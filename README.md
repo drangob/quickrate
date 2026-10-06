@@ -1,0 +1,59 @@
+# QuickRate
+
+A native macOS viewer for culling Fujifilm photos straight off the SD card. It shows each JPEG (or the RAF's embedded preview when there's no JPEG), writes star ratings into both the JPEG and its RAF, and applies Finder colour tags to both.
+
+## Build and run
+
+```sh
+./scripts/build-app.sh
+open build/QuickRate.app
+```
+
+It opens a mounted card with a `DCIM` folder automatically. Otherwise press ⌘O, or drop a folder on the Dock icon.
+
+## Keys
+
+| Key | Action |
+| --- | --- |
+| ← → | Previous / next photo, wrapping round at either end |
+| Home / End | First / last photo |
+| 0–5 | Set the rating on the JPEG and RAF |
+| ⌃1–⌃7 | Toggle the Red, Orange, Yellow, Green, Blue, Purple or Grey tag |
+| ⌃0 | Remove all tags |
+| ⌘K | Command bar |
+| ⌘L | Go to photo (opens the command bar with `go to ` typed) |
+| Pinch, mouse wheel, ⌘-scroll | Zoom around the pointer |
+| Double-click | Toggle fit / actual size |
+| ⌘0 / ⌘1 | Zoom to fit / actual size |
+| ⌃⌘F | Full screen |
+
+## Command bar
+
+| Command | Short forms | Does |
+| --- | --- | --- |
+| `rate <0–5>` | `r 4` | Rates the current photo |
+| `go to <number or name>` | `goto`, `go`, `g`, or just the number | Jumps to a photo by its position (as shown in the HUD) or file name, e.g. `go to 120` or `g DSCF1401` |
+| `tag <colour or name>…` | `t` | Adds tags, e.g. `tag red`, `t green keeper`. Colour names map to Finder's colour tags; anything else becomes a plain named tag |
+| `untag [<colour or name>… \| all]` | `ut` | Removes the named tags, or all of them with `untag` or `untag all` |
+
+Tab completes the highlighted command, ↑/↓ change it, Esc closes the bar.
+
+When zoomed in, flicking between same-sized photos keeps the zoom and position, so you can compare focus across a burst.
+
+## How ratings are written
+
+The camera stores `xmp:Rating` in a writable, padded XMP packet in every JPEG and RAF. QuickRate overwrites that one digit in place: the file stays the same size, nothing else moves, and the write is flushed with `F_FULLFSYNC` so the card can be pulled straight away. Files without an existing rating field are left alone.
+
+## How tags are written
+
+Tags are written exactly as Finder writes them (the `_kMDItemUserTags` list plus the colour label in `FinderInfo`), so Finder shows them with their colours and tags set in Finder show up here. They're extended attributes, which FAT and exFAT cards can't store natively, so macOS keeps them in hidden `._` files next to each photo. The photo files themselves aren't touched. Finder carries tags across when you copy the files to a Mac drive; photo editors generally don't read them.
+
+## Caching
+
+Screen-sized previews are cached in `~/Library/Caches/com.dhorbury.quickrate/previews`, and the photos either side of the current one are decoded ahead in the direction you're moving. The cache is wiped on launch, on quit and when the card is ejected.
+
+## Tests
+
+```sh
+swift test
+```
