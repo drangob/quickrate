@@ -1,6 +1,11 @@
 .build/
-build/
 .swiftpm/
 .DS_Store
-linux/target/
+build/
+target/
 *.AppImage
+macos/.build/
+macos/.swiftpm/
+macos/Lib/
+macos/Sources/QuickRateCore/Generated/
+macos/Sources/QuickRateCoreFFI/

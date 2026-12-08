@@ -33,14 +33,11 @@ jobs:
 
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: linux
 
-      - name: Test and build release binary
-        working-directory: linux
+      - name: Test workspace and build release binary
         run: |
-          cargo test --release
-          cargo build --release
+          cargo test --workspace --release
+          cargo build -p quickrate-linux --release
 
       - name: Package x86_64 AppImage
         run: |
@@ -52,14 +49,14 @@ jobs:
           mkdir -p QuickRate.AppDir/usr/bin \
                    QuickRate.AppDir/usr/share/applications \
                    QuickRate.AppDir/usr/share/icons/hicolor/256x256/apps
-          cp linux/target/release/quickrate QuickRate.AppDir/usr/bin/quickrate
-          cp linux/packaging/AppRun QuickRate.AppDir/AppRun
+          cp target/release/quickrate QuickRate.AppDir/usr/bin/quickrate
+          cp crates/quickrate-linux/packaging/AppRun QuickRate.AppDir/AppRun
           chmod +x QuickRate.AppDir/AppRun
-          cp linux/packaging/quickrate.desktop QuickRate.AppDir/quickrate.desktop
-          cp linux/packaging/quickrate.desktop QuickRate.AppDir/usr/share/applications/quickrate.desktop
-          cp Resources/icon.png QuickRate.AppDir/quickrate.png
-          cp Resources/icon.png QuickRate.AppDir/.DirIcon
-          cp Resources/icon.png QuickRate.AppDir/usr/share/icons/hicolor/256x256/apps/quickrate.png
+          cp crates/quickrate-linux/packaging/quickrate.desktop QuickRate.AppDir/quickrate.desktop
+          cp crates/quickrate-linux/packaging/quickrate.desktop QuickRate.AppDir/usr/share/applications/quickrate.desktop
+          cp assets/icon.png QuickRate.AppDir/quickrate.png
+          cp assets/icon.png QuickRate.AppDir/.DirIcon
+          cp assets/icon.png QuickRate.AppDir/usr/share/icons/hicolor/256x256/apps/quickrate.png
 
           ARCH=x86_64 ./squashfs-root/AppRun QuickRate.AppDir QuickRate-x86_64.AppImage
           chmod +x QuickRate-x86_64.AppImage

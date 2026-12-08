@@ -11,6 +11,7 @@ final class CommandBarView: NSVisualEffectView {
     private let rows = NSStackView()
     private let errorLabel = NSTextField(labelWithString: "")
     private var suggestions: [CommandSpec] = []
+    private var query = ""
     private var selected = 0
 
     init() {
@@ -74,6 +75,7 @@ final class CommandBarView: NSVisualEffectView {
         isHidden = false
         errorLabel.isHidden = true
         field.stringValue = prefill
+        query = prefill
         selected = 0
         refresh()
         window?.makeFirstResponder(field)
@@ -111,12 +113,22 @@ final class CommandBarView: NSVisualEffectView {
     private func complete() {
         guard suggestions.indices.contains(selected) else { return }
         field.stringValue = suggestions[selected].name + " "
+        query = field.stringValue
+        field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+        refresh()
+    }
+
+    private func selectSuggestion(_ index: Int) {
+        guard !suggestions.isEmpty else { return }
+        selected = (index % suggestions.count + suggestions.count) % suggestions.count
+        field.stringValue = suggestions[selected].name + " "
+        errorLabel.isHidden = true
         field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
         refresh()
     }
 
     private func refresh() {
-        suggestions = CommandParser.suggestions(for: field.stringValue)
+        suggestions = CommandParser.suggestions(for: query)
         selected = min(selected, max(0, suggestions.count - 1))
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for (index, spec) in suggestions.enumerated() {
@@ -130,6 +142,7 @@ final class CommandBarView: NSVisualEffectView {
 
 extension CommandBarView: NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) {
+        query = field.stringValue
         errorLabel.isHidden = true
         selected = 0
         refresh()
@@ -144,8 +157,8 @@ extension CommandBarView: NSTextFieldDelegate {
         case #selector(NSResponder.insertNewline(_:)): submit()
         case #selector(NSResponder.cancelOperation(_:)): close()
         case #selector(NSResponder.insertTab(_:)): complete()
-        case #selector(NSResponder.moveUp(_:)): selected = max(0, selected - 1); refresh()
-        case #selector(NSResponder.moveDown(_:)): selected = min(suggestions.count - 1, selected + 1); refresh()
+        case #selector(NSResponder.moveUp(_:)): selectSuggestion(selected - 1)
+        case #selector(NSResponder.moveDown(_:)): selectSuggestion(selected + 1)
         default: return false
         }
         return true

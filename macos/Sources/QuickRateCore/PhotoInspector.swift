@@ -108,42 +108,9 @@ public enum PhotoInspector {
 }
 
 public enum EmbeddedPreview {
-    private static let fpxr = Array("FPXR\0".utf8)
-    private static let streamDataType: UInt8 = 2
-    private static let streamHeaderLength = 13
-
     /// The 640×480 preview Fuji cameras store as a FlashPix stream split across APP2 segments, ahead of the
     /// main image data. Returns nil when `head` doesn't contain a complete one.
     public static func flashPixJPEG(in head: [UInt8]) -> Data? {
-        guard head.count > 4, head[0] == 0xFF, head[1] == 0xD8 else { return nil }
-        var stream: [UInt8] = []
-        var index = 2
-        while index + 4 <= head.count, head[index] == 0xFF {
-            let marker = head[index + 1]
-            if marker == 0xDA || marker == 0xD9 { break }
-            let length = Int(head[index + 2]) << 8 | Int(head[index + 3])
-            guard length >= 2, index + 2 + length <= head.count else { break }
-            let segment = head[(index + 4)..<(index + 2 + length)]
-            // FPXR header: "FPXR\0", version, type, then for stream data an index and offset before the bytes.
-            if marker == 0xE2, segment.count > streamHeaderLength, segment.starts(with: fpxr),
-               segment[segment.startIndex + 6] == streamDataType {
-                stream += segment.dropFirst(streamHeaderLength)
-            }
-            index += 2 + length
-        }
-        guard let start = firstOccurrence(of: [0xFF, 0xD8, 0xFF], in: stream),
-              let end = lastOccurrence(of: [0xFF, 0xD9], in: stream), end > start
-        else { return nil }
-        return Data(stream[start...(end + 1)])
-    }
-
-    private static func firstOccurrence(of needle: [UInt8], in bytes: [UInt8]) -> Int? {
-        guard bytes.count >= needle.count else { return nil }
-        return (0...(bytes.count - needle.count)).first { bytes[$0..<($0 + needle.count)].elementsEqual(needle) }
-    }
-
-    private static func lastOccurrence(of needle: [UInt8], in bytes: [UInt8]) -> Int? {
-        guard bytes.count >= needle.count else { return nil }
-        return (0...(bytes.count - needle.count)).reversed().first { bytes[$0..<($0 + needle.count)].elementsEqual(needle) }
+        flashpixExtract(head: Data(head))
     }
 }

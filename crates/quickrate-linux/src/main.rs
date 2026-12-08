@@ -1,4 +1,8 @@
 mod app;
+mod cache;
+mod decoder;
+mod inspector;
+mod library;
 
 use std::path::PathBuf;
 
@@ -30,7 +34,7 @@ fn main() -> eframe::Result<()> {
 }
 
 fn load_app_icon() -> Option<egui::IconData> {
-    let bytes = include_bytes!("../../Resources/icon.png");
+    let bytes = include_bytes!("../../../assets/icon.png");
     let img = image::load_from_memory(bytes).ok()?.to_rgba8();
     let (width, height) = img.dimensions();
     Some(egui::IconData {

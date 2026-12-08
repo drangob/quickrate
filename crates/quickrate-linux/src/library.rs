@@ -6,13 +6,14 @@ use std::thread;
 
 use crossbeam_channel::{Receiver, Sender, unbounded};
 
+use quickrate_core::filter::PhotoMetadata;
+use quickrate_core::scanner::{Photo, scan_folder};
+use quickrate_core::tags::{TagChange, update_tags};
+use quickrate_core::xmp::{RatingError, write_rating};
+
 use crate::cache::PreviewCache;
 use crate::decoder::{DecodedImage, DecodedPreview, decode_file};
-use crate::filter::PhotoMetadata;
 use crate::inspector::{EmbeddedThumbnail, inspect_photo};
-use crate::scanner::{Photo, scan_folder};
-use crate::tags::{TagChange, update_tags};
-use crate::xmp::{RatingError, write_rating};
 
 pub const PREVIEW_MAX_PIXEL_SIZE: u32 = 2560;
 pub const THUMBNAIL_MAX_PIXEL_SIZE: u32 = 400;

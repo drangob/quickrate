@@ -8,12 +8,13 @@ use egui::{
     RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, Vec2,
 };
 
-use quickrate::commands::{self, Command, CommandError};
-use quickrate::decoder::DecodedImage;
-use quickrate::filter::{KindFilter, PhotoFilter, PhotoMetadata, RatingFilter, TagMatch};
-use quickrate::library::{BackendEvent, LibraryBackend};
-use quickrate::scanner::{Photo, mounted_cards};
-use quickrate::tags::{PhotoTag, TagChange, TagColor};
+use quickrate_core::commands::{self, Command, CommandError};
+use quickrate_core::filter::{KindFilter, PhotoFilter, PhotoMetadata, RatingFilter, TagMatch};
+use quickrate_core::scanner::{Photo, mounted_cards};
+use quickrate_core::tags::{PhotoTag, TagChange, TagColor};
+
+use crate::decoder::DecodedImage;
+use crate::library::{BackendEvent, LibraryBackend};
 
 const MAX_IN_MEMORY_PREVIEWS: usize = 24;
 const MAX_IN_MEMORY_THUMBS: usize = 300;
@@ -77,9 +78,11 @@ pub struct QuickRateApp {
     // Command bar
     cmd_open: bool,
     cmd_text: String,
+    cmd_query: String,
     cmd_selected: usize,
     cmd_error: Option<String>,
     cmd_focus_requested: bool,
+    cmd_move_cursor_end: bool,
 
     // Browser state
     browser_filter: PhotoFilter,
@@ -137,9 +140,11 @@ impl QuickRateApp {
             thumb_lru: VecDeque::new(),
             cmd_open: false,
             cmd_text: String::new(),
+            cmd_query: String::new(),
             cmd_selected: 0,
             cmd_error: None,
             cmd_focus_requested: false,
+            cmd_move_cursor_end: false,
             browser_filter: PhotoFilter::default(),
             browser_star_value: 3,
             browser_matches: Vec::new(),
@@ -737,6 +742,7 @@ impl QuickRateApp {
             self.mode = ViewMode::Viewer;
             self.cmd_open = true;
             self.cmd_text.clear();
+            self.cmd_query.clear();
             self.cmd_selected = 0;
             self.cmd_error = None;
             self.cmd_focus_requested = true;
@@ -748,9 +754,11 @@ impl QuickRateApp {
             self.mode = ViewMode::Viewer;
             self.cmd_open = true;
             self.cmd_text = "go to ".to_string();
+            self.cmd_query = "go to ".to_string();
             self.cmd_selected = 0;
             self.cmd_error = None;
             self.cmd_focus_requested = true;
+            self.cmd_move_cursor_end = true;
             return;
         }
 
@@ -1072,6 +1080,7 @@ impl QuickRateApp {
         egui::Area::new(egui::Id::new("hud_overlay"))
             .anchor(egui::Align2::CENTER_BOTTOM, Vec2::new(0.0, -16.0))
             .order(egui::Order::Foreground)
+            .interactable(false)
             .show(ctx, |ui| {
                 egui::Frame::NONE
                     .fill(Color32::from_rgba_unmultiplied(24, 24, 28, 220))
@@ -1079,111 +1088,127 @@ impl QuickRateApp {
                     .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 28)))
                     .inner_margin(egui::Margin::symmetric(16, 8))
                     .show(ui, |ui| {
-                        ui.set_max_width((viewport.width() - 32.0).max(200.0));
-                        ui.vertical_centered(|ui| {
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 12.0;
-                                ui.label(
-                                    RichText::new(&photo.name)
-                                        .size(13.0)
-                                        .strong()
-                                        .color(Color32::WHITE),
-                                );
+                        let _ = viewport;
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 12.0;
+                            ui.label(
+                                RichText::new(&photo.name)
+                                    .size(13.0)
+                                    .strong()
+                                    .color(Color32::WHITE),
+                            );
 
-                                // Stars
-                                match meta.and_then(|m| m.rating) {
-                                    Some(v) if v < 0 => {
-                                        ui.label(
-                                            RichText::new("Rejected")
-                                                .size(13.0)
-                                                .color(Color32::from_rgb(255, 69, 58)),
-                                        );
-                                    }
-                                    Some(v) => {
-                                        let stars = v.clamp(0, 5) as usize;
-                                        ui.horizontal(|ui| {
-                                            ui.spacing_mut().item_spacing.x = 0.0;
-                                            if stars > 0 {
-                                                ui.label(
-                                                    RichText::new("★".repeat(stars))
-                                                        .size(16.0)
-                                                        .color(Color32::from_rgb(255, 214, 10)),
-                                                );
-                                            }
-                                            if stars < 5 {
-                                                ui.label(
-                                                    RichText::new("☆".repeat(5 - stars))
-                                                        .size(16.0)
-                                                        .color(Color32::from_gray(95)),
-                                                );
-                                            }
-                                        });
-                                    }
-                                    None if is_inspected => {
-                                        ui.label(
-                                            RichText::new("Can't rate")
-                                                .size(13.0)
-                                                .color(Color32::from_gray(150)),
-                                        );
-                                    }
-                                    None => {
-                                        ui.label(
-                                            RichText::new("☆☆☆☆☆")
-                                                .size(16.0)
-                                                .color(Color32::from_gray(65)),
-                                        );
-                                    }
+                            // Stars
+                            match meta.and_then(|m| m.rating) {
+                                Some(v) if v < 0 => {
+                                    ui.label(
+                                        RichText::new("Rejected")
+                                            .size(13.0)
+                                            .color(Color32::from_rgb(255, 69, 58)),
+                                    );
                                 }
-
-                                // Tags
-                                if let Some(m) = meta
-                                    && !m.tags.is_empty()
-                                {
+                                Some(v) => {
+                                    let stars = v.clamp(0, 5) as usize;
                                     ui.horizontal(|ui| {
-                                        ui.spacing_mut().item_spacing.x = 4.0;
-                                        for tag in &m.tags {
-                                            if tag.color == TagColor::None {
-                                                ui.label(
-                                                    RichText::new(&tag.name)
-                                                        .size(12.0)
-                                                        .color(Color32::from_gray(180)),
-                                                );
-                                            } else {
-                                                let [r, g, b] = tag.color.rgb();
-                                                ui.label(
-                                                    RichText::new("●")
-                                                        .size(14.0)
-                                                        .color(Color32::from_rgb(r, g, b)),
-                                                );
-                                            }
+                                        ui.spacing_mut().item_spacing.x = 0.0;
+                                        if stars > 0 {
+                                            ui.label(
+                                                RichText::new("★".repeat(stars))
+                                                    .size(16.0)
+                                                    .color(Color32::from_rgb(255, 214, 10)),
+                                            );
+                                        }
+                                        if stars < 5 {
+                                            ui.label(
+                                                RichText::new("☆".repeat(5 - stars))
+                                                    .size(16.0)
+                                                    .color(Color32::from_gray(95)),
+                                            );
                                         }
                                     });
                                 }
-
-                                ui.label(
-                                    RichText::new(detail)
-                                        .size(12.0)
-                                        .color(Color32::from_gray(170)),
-                                );
-                            });
-
-                            if let Some(flash) = &self.flash {
-                                let color = if flash.is_error {
-                                    Color32::from_rgb(255, 69, 58)
-                                } else {
-                                    Color32::from_gray(230)
-                                };
-                                ui.label(RichText::new(&flash.text).size(12.0).color(color));
+                                None if is_inspected => {
+                                    ui.label(
+                                        RichText::new("Can't rate")
+                                            .size(13.0)
+                                            .color(Color32::from_gray(150)),
+                                    );
+                                }
+                                None => {
+                                    ui.label(
+                                        RichText::new("☆☆☆☆☆")
+                                            .size(16.0)
+                                            .color(Color32::from_gray(65)),
+                                    );
+                                }
                             }
+
+                            // Tags
+                            if let Some(m) = meta
+                                && !m.tags.is_empty()
+                            {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 4.0;
+                                    for tag in &m.tags {
+                                        if tag.color == TagColor::None {
+                                            ui.label(
+                                                RichText::new(&tag.name)
+                                                    .size(12.0)
+                                                    .color(Color32::from_gray(180)),
+                                            );
+                                        } else {
+                                            let [r, g, b] = tag.color.rgb();
+                                            ui.label(
+                                                RichText::new("●")
+                                                    .size(14.0)
+                                                    .color(Color32::from_rgb(r, g, b)),
+                                            );
+                                        }
+                                    }
+                                });
+                            }
+
+                            ui.label(
+                                RichText::new(detail)
+                                    .size(12.0)
+                                    .color(Color32::from_gray(170)),
+                            );
                         });
                     });
             });
+
+        if let Some(flash) = &self.flash {
+            let color = if flash.is_error {
+                Color32::from_rgb(255, 69, 58)
+            } else {
+                Color32::from_gray(235)
+            };
+            egui::Area::new(egui::Id::new("hud_flash_toast"))
+                .anchor(egui::Align2::CENTER_BOTTOM, Vec2::new(0.0, -58.0))
+                .order(egui::Order::Foreground)
+                .interactable(false)
+                .show(ctx, |ui| {
+                    egui::Frame::NONE
+                        .fill(Color32::from_rgba_unmultiplied(24, 24, 28, 220))
+                        .corner_radius(CornerRadius::same(8))
+                        .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 28)))
+                        .inner_margin(egui::Margin::symmetric(12, 6))
+                        .show(ui, |ui| {
+                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                            ui.label(RichText::new(&flash.text).size(12.0).color(color));
+                        });
+                });
+        }
     }
 
     fn draw_command_bar(&mut self, ctx: &egui::Context) {
         let mut close_now = false;
         let mut submit_now = false;
         let mut tab_complete = false;
+        let mut arrow_moved = false;
+
+        let specs = commands::suggestions(&self.cmd_query);
 
         ctx.input(|i| {
             if i.key_pressed(Key::Escape) {
@@ -1192,37 +1217,60 @@ impl QuickRateApp {
                 submit_now = true;
             } else if i.key_pressed(Key::Tab) {
                 tab_complete = true;
-            } else if i.key_pressed(Key::ArrowUp) {
-                self.cmd_selected = self.cmd_selected.saturating_sub(1);
-            } else if i.key_pressed(Key::ArrowDown) {
-                self.cmd_selected += 1;
+            } else if i.key_pressed(Key::ArrowUp) && !specs.is_empty() {
+                self.cmd_selected = if self.cmd_selected == 0 {
+                    specs.len() - 1
+                } else {
+                    self.cmd_selected - 1
+                };
+                arrow_moved = true;
+            } else if i.key_pressed(Key::ArrowDown) && !specs.is_empty() {
+                self.cmd_selected = (self.cmd_selected + 1) % specs.len();
+                arrow_moved = true;
             }
         });
 
-        let specs = commands::suggestions(&self.cmd_text);
         if !specs.is_empty() {
             self.cmd_selected = self.cmd_selected.min(specs.len() - 1);
         } else {
             self.cmd_selected = 0;
         }
 
-        if tab_complete && let Some(spec) = specs.get(self.cmd_selected) {
+        if arrow_moved && let Some(spec) = specs.get(self.cmd_selected) {
             self.cmd_text = format!("{} ", spec.name);
             self.cmd_error = None;
             self.cmd_focus_requested = true;
+            self.cmd_move_cursor_end = true;
+        }
+
+        if tab_complete && let Some(spec) = specs.get(self.cmd_selected) {
+            self.cmd_text = format!("{} ", spec.name);
+            self.cmd_query = self.cmd_text.clone();
+            self.cmd_error = None;
+            self.cmd_focus_requested = true;
+            self.cmd_move_cursor_end = true;
         }
 
         if submit_now {
             match commands::parse_command(&self.cmd_text) {
                 Err(CommandError::Empty) => {
-                    close_now = true;
+                    if let Some(spec) = specs.get(self.cmd_selected) {
+                        self.cmd_text = format!("{} ", spec.name);
+                        self.cmd_query = self.cmd_text.clone();
+                        self.cmd_focus_requested = true;
+                        self.cmd_move_cursor_end = true;
+                    } else {
+                        close_now = true;
+                    }
                 }
                 Err(CommandError::Unknown(_))
                     if !self.cmd_text.trim().contains(' ') && !specs.is_empty() =>
                 {
                     if let Some(spec) = specs.get(self.cmd_selected) {
                         self.cmd_text = format!("{} ", spec.name);
+                        self.cmd_query = self.cmd_text.clone();
                         self.cmd_focus_requested = true;
+                        self.cmd_move_cursor_end = true;
                     }
                 }
                 _ => {
@@ -1242,6 +1290,8 @@ impl QuickRateApp {
             return;
         }
 
+        let panel_w = (ctx.screen_rect().width() - 64.0).clamp(400.0, 720.0);
+
         egui::Area::new(egui::Id::new("command_bar"))
             .anchor(egui::Align2::CENTER_TOP, Vec2::new(0.0, 24.0))
             .order(egui::Order::Foreground)
@@ -1252,19 +1302,28 @@ impl QuickRateApp {
                     .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 40)))
                     .inner_margin(egui::Margin::same(14))
                     .show(ui, |ui| {
-                        ui.set_width(520.0);
-                        let resp = ui.add(
-                            egui::TextEdit::singleline(&mut self.cmd_text)
-                                .hint_text("rate 4, go to 120, tag red, browse 3+…")
-                                .font(FontId::proportional(17.0))
-                                .frame(false)
-                                .desired_width(f32::INFINITY),
-                        );
+                        ui.set_width(panel_w);
+                        let mut output = egui::TextEdit::singleline(&mut self.cmd_text)
+                            .hint_text("rate 4, go to 120, tag red, browse 3+…")
+                            .font(FontId::proportional(17.0))
+                            .frame(false)
+                            .desired_width(panel_w)
+                            .show(ui);
                         if self.cmd_focus_requested {
-                            resp.request_focus();
+                            output.response.request_focus();
                             self.cmd_focus_requested = false;
                         }
-                        if resp.changed() {
+                        if self.cmd_move_cursor_end {
+                            let ccursor = egui::text::CCursor::new(self.cmd_text.chars().count());
+                            output
+                                .state
+                                .cursor
+                                .set_char_range(Some(egui::text::CCursorRange::one(ccursor)));
+                            output.state.store(ctx, output.response.id);
+                            self.cmd_move_cursor_end = false;
+                        }
+                        if output.response.changed() {
+                            self.cmd_query = self.cmd_text.clone();
                             self.cmd_error = None;
                             self.cmd_selected = 0;
                         }
@@ -1283,7 +1342,7 @@ impl QuickRateApp {
                                     .corner_radius(CornerRadius::same(6))
                                     .inner_margin(egui::Margin::symmetric(8, 4))
                                     .show(ui, |ui| {
-                                        ui.set_width(ui.available_width());
+                                        ui.set_width(panel_w - 16.0);
                                         ui.horizontal(|ui| {
                                             ui.label(
                                                 RichText::new(spec.usage)

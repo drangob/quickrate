@@ -63,17 +63,6 @@ public enum ImageDecoder {
 
     /// The RAF header stores the embedded JPEG's offset and length as big-endian UInt32s at bytes 84 and 88.
     static func embeddedJPEG(inRAF url: URL) -> Data? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        guard let header = try? handle.read(upToCount: 92), header.count == 92,
-              header.starts(with: Data("FUJIFILMCCD-RAW".utf8))
-        else { return nil }
-        let bytes = [UInt8](header)
-        let offset = bytes[84..<88].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
-        let length = bytes[88..<92].reduce(0) { $0 << 8 | Int($1) }
-        guard length > 0, (try? handle.seek(toOffset: offset)) != nil,
-              let jpeg = try? handle.read(upToCount: length), jpeg.count == length
-        else { return nil }
-        return jpeg
+        rafEmbeddedJpeg(path: url.path)
     }
 }

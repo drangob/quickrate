@@ -2,11 +2,13 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-use crate::decoder::{DecodedImage, decode_embedded_thumbnail, exif_orientation, flashpix_jpeg, jpeg_dimensions};
-use crate::filter::PhotoMetadata;
-use crate::scanner::Photo;
-use crate::tags::read_tags;
-use crate::xmp::{locate_in_bytes, read_rating};
+use quickrate_core::filter::PhotoMetadata;
+use quickrate_core::flashpix::flashpix_jpeg;
+use quickrate_core::scanner::Photo;
+use quickrate_core::tags::read_tags;
+use quickrate_core::xmp::{locate_in_bytes, read_rating};
+
+use crate::decoder::{DecodedImage, decode_embedded_thumbnail, exif_orientation, jpeg_dimensions};
 
 pub const HEAD_SIZE: usize = 128 * 1024;
 

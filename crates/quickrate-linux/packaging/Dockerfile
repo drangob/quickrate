@@ -32,24 +32,24 @@ RUN curl -fsSL -o /tmp/appimagetool \
     && rm /tmp/appimagetool
 
 WORKDIR /src
-COPY Resources/icon.png Resources/icon.png
-COPY linux linux
+COPY Cargo.toml Cargo.lock ./
+COPY assets/icon.png assets/icon.png
+COPY crates crates
 
-WORKDIR /src/linux
-RUN cargo test --release && cargo build --release
+RUN cargo test --workspace --release && cargo build -p quickrate-linux --release
 
 # Assemble AppDir and build the AppImage.
 RUN mkdir -p /out/QuickRate.AppDir/usr/bin \
              /out/QuickRate.AppDir/usr/share/applications \
              /out/QuickRate.AppDir/usr/share/icons/hicolor/256x256/apps \
     && cp target/release/quickrate /out/QuickRate.AppDir/usr/bin/quickrate \
-    && cp packaging/AppRun /out/QuickRate.AppDir/AppRun \
+    && cp crates/quickrate-linux/packaging/AppRun /out/QuickRate.AppDir/AppRun \
     && chmod +x /out/QuickRate.AppDir/AppRun \
-    && cp packaging/quickrate.desktop /out/QuickRate.AppDir/quickrate.desktop \
-    && cp packaging/quickrate.desktop /out/QuickRate.AppDir/usr/share/applications/quickrate.desktop \
-    && cp /src/Resources/icon.png /out/QuickRate.AppDir/quickrate.png \
-    && cp /src/Resources/icon.png /out/QuickRate.AppDir/.DirIcon \
-    && cp /src/Resources/icon.png /out/QuickRate.AppDir/usr/share/icons/hicolor/256x256/apps/quickrate.png \
+    && cp crates/quickrate-linux/packaging/quickrate.desktop /out/QuickRate.AppDir/quickrate.desktop \
+    && cp crates/quickrate-linux/packaging/quickrate.desktop /out/QuickRate.AppDir/usr/share/applications/quickrate.desktop \
+    && cp assets/icon.png /out/QuickRate.AppDir/quickrate.png \
+    && cp assets/icon.png /out/QuickRate.AppDir/.DirIcon \
+    && cp assets/icon.png /out/QuickRate.AppDir/usr/share/icons/hicolor/256x256/apps/quickrate.png \
     && ARCH=x86_64 /opt/squashfs-root/AppRun /out/QuickRate.AppDir /out/QuickRate-x86_64.AppImage \
     && chmod +x /out/QuickRate-x86_64.AppImage
 
