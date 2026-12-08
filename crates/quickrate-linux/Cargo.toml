@@ -22,7 +22,7 @@ egui = "0.31"
 zune-jpeg = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 kamadak-exif = "0.5"
-rfd = { version = "0.15", default-features = false, features = ["xdg-portal"] }
+rfd = "0.15"
 sha2 = "0.10"
 natord = "1.0"
 crossbeam-channel = "0.5"
