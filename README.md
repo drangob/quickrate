@@ -70,3 +70,29 @@ Screen-sized previews are cached in `~/Library/Caches/com.dhorbury.quickrate/pre
 ```sh
 swift test
 ```
+
+## Linux (AppImage)
+
+The Linux port lives in `linux/` (Rust + `egui`/`eframe`) with full feature parity:
+
+- **Ratings**: same in-place one-byte `xmp:Rating` write to both JPEG and RAF, flushed with `fsync`.
+- **Tags**: writes `user.xdg.tags` on Linux filesystems (ext4, btrfs, etc.) and macOS-compatible AppleDouble (`._<file>`) sidecars with Finder colour labels and `_kMDItemUserTags` on FAT/exFAT SD cards, so tags travel cleanly between Linux and macOS Finder.
+- **Shortcuts**: same as macOS with `Ctrl` in place of `⌘`, `Alt+1`–`Alt+7` / `Alt+0` for colour tags / clear tags, and `F11` for full screen.
+- **Caching**: previews are cached in `$XDG_CACHE_HOME/quickrate/previews` and wiped on launch and quit.
+
+### Build the x86_64 AppImage
+
+Requires Docker (with `linux/amd64` support):
+
+```sh
+./scripts/build-appimage.sh
+# outputs build/QuickRate-x86_64.AppImage
+```
+
+Or run directly on Linux / run tests:
+
+```sh
+cd linux
+cargo test
+cargo run --release -- /path/to/SD_CARD
+```

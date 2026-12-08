@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=QuickRate
+Comment=Fast photo viewer and rater for Fujifilm SD cards
+Exec=quickrate %f
+Icon=quickrate
+Categories=Graphics;Photography;Viewer;
+MimeType=inode/directory;image/jpeg;
+Terminal=false
+StartupWMClass=quickrate

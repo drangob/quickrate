@@ -1,0 +1,36 @@
+[package]
+name = "quickrate"
+version = "0.1.0"
+edition = "2024"
+description = "Fast photo viewer and rater for culling Fujifilm photos straight off the SD card"
+license = "MIT"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = [
+    "default_fonts",
+    "glow",
+    "wayland",
+    "x11",
+    "persistence",
+] }
+egui = "0.31"
+zune-jpeg = "0.4"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+kamadak-exif = "0.5"
+plist = "1.7"
+xattr = "1.3"
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal"] }
+sha2 = "0.10"
+walkdir = "2.5"
+natord = "1.0"
+crossbeam-channel = "0.5"
+dirs = "6.0"
+
+[dev-dependencies]
+tempfile = "3.19"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
