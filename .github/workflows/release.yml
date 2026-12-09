@@ -1,4 +1,4 @@
-name: Linux AppImage
+name: Build & Release
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-appimage:
+  linux-appimage:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -66,3 +66,71 @@ jobs:
         with:
           name: QuickRate-x86_64.AppImage
           path: QuickRate-x86_64.AppImage
+
+  macos-app:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Test Rust core and macOS Swift suite
+        run: |
+          cargo test -p quickrate-core
+          ./scripts/build-bindings.sh debug
+          cd macos && swift test
+
+      - name: Build QuickRate.app (arm64)
+        run: |
+          ./scripts/build-app.sh
+          ditto -c -k --sequesterRsrc --keepParent build/QuickRate.app QuickRate-macOS-arm64.zip
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuickRate-macOS-arm64.zip
+          path: QuickRate-macOS-arm64.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux-appimage, macos-app]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          cat <<'EOF' | sed 's/^          //' > release-notes.md
+          ## Downloads
+
+          - **Linux (`x86_64`):** `QuickRate-x86_64.AppImage` — `chmod +x QuickRate-x86_64.AppImage && ./QuickRate-x86_64.AppImage`
+          - **macOS (Apple Silicon):** `QuickRate-macOS-arm64.zip`
+
+          ### macOS Gatekeeper note
+
+          The macOS build is ad-hoc signed and **not Apple-notarised**, so Gatekeeper will block it on first launch. Either build from source (`just run-macos`), or clear quarantine and re-sign it locally after moving it to `/Applications`:
+
+          ```sh
+          xattr -cr /Applications/QuickRate.app
+          codesign --force --deep --sign - /Applications/QuickRate.app
+          ```
+          EOF
+          gh release create "$TAG" dist/* \
+            --title "QuickRate $TAG" \
+            --notes-file release-notes.md \
+            --generate-notes

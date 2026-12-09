@@ -15,6 +15,22 @@ Both platforms share a single Rust core ([`crates/quickrate-core`](crates/quickr
 - **macOS** ([`macos/`](macos)) — native Swift/AppKit UI with hardware-accelerated `ImageIO` decoding, linked to `quickrate-core` via UniFFI.
 - **Linux** ([`crates/quickrate-linux`](crates/quickrate-linux)) — GPU-accelerated `egui`/`eframe` UI packaged as a portable `x86_64` AppImage.
 
+## Download
+
+Pre-built binaries are published on the [Releases](https://github.com/drangob/quickrate/releases) page:
+
+- **Linux (`x86_64`):** `QuickRate-x86_64.AppImage` (`chmod +x` and run)
+- **macOS (Apple Silicon):** `QuickRate-macOS-arm64.zip`
+
+> **macOS note:** The pre-built macOS app is not Apple-notarised, so Gatekeeper will block it on first launch. Either build from source (`just run-macos`), or clear quarantine and self-sign it locally after copying to `/Applications`:
+>
+> ```sh
+> # Handy shell alias:
+> # alias sign_app='f() { xattr -cr "$1" && codesign --force --deep --sign - "$1"; }; f'
+> xattr -cr /Applications/QuickRate.app
+> codesign --force --deep --sign - /Applications/QuickRate.app
+> ```
+
 ## Build and run
 
 Tool versions are pinned in [`.tool-versions`](.tool-versions) for `mise`, and all build/test commands live in [`justfile`](justfile).
