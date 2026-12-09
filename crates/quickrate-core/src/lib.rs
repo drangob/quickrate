@@ -344,6 +344,7 @@ pub enum FfiCommandKind {
     Tag,
     Untag,
     Browse,
+    Open,
 }
 
 impl From<commands::CommandKind> for FfiCommandKind {
@@ -354,6 +355,7 @@ impl From<commands::CommandKind> for FfiCommandKind {
             commands::CommandKind::Tag => Self::Tag,
             commands::CommandKind::Untag => Self::Untag,
             commands::CommandKind::Browse => Self::Browse,
+            commands::CommandKind::Open => Self::Open,
         }
     }
 }
@@ -391,13 +393,14 @@ pub enum FfiCommand {
     GoTo { target: FfiPhotoTarget },
     Tag { change: FfiTagChange },
     Browse { filter: Option<FfiPhotoFilter> },
+    Open { path: Option<String> },
 }
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum FfiCommandError {
     #[error("")]
     Empty,
-    #[error("Unknown command “{word}”. Try rate, go to, tag, untag or browse.")]
+    #[error("Unknown command “{word}”. Try rate, go to, tag, untag, browse or open.")]
     Unknown { word: String },
     #[error("Usage: {usage}")]
     Usage { usage: String, spec: FfiCommandSpec },
@@ -525,6 +528,7 @@ pub fn commands_parse(input: String) -> Result<FfiCommand, FfiCommandError> {
         Ok(commands::Command::Browse(f)) => Ok(FfiCommand::Browse {
             filter: f.map(Into::into),
         }),
+        Ok(commands::Command::Open(path)) => Ok(FfiCommand::Open { path }),
         Err(commands::CommandError::Empty) => Err(FfiCommandError::Empty),
         Err(commands::CommandError::Unknown(word)) => Err(FfiCommandError::Unknown { word }),
         Err(commands::CommandError::Usage(spec)) => Err(FfiCommandError::Usage {

@@ -9,6 +9,8 @@ pub enum Command {
     Tag(TagChange),
     /// None opens the browser without changing its current filter.
     Browse(Option<PhotoFilter>),
+    /// None opens the folder picker; Some(path) opens that folder directly.
+    Open(Option<String>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +48,7 @@ pub enum CommandKind {
     Tag,
     Untag,
     Browse,
+    Open,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,7 +80,7 @@ impl CommandError {
         match self {
             Self::Empty => String::new(),
             Self::Unknown(word) => {
-                format!("Unknown command “{word}”. Try rate, go to, tag, untag or browse.")
+                format!("Unknown command “{word}”. Try rate, go to, tag, untag, browse or open.")
             }
             Self::Usage(spec) => format!("Usage: {}", spec.usage),
         }
@@ -119,6 +122,13 @@ pub static SPECS: &[CommandSpec] = &[
         aliases: &["b", "filter", "f"],
         usage: "browse [3 | 3+ | 3-] [tags…] [any | all] [jpg | raf | pairs]",
         summary: "Show matching photos in the browser",
+    },
+    CommandSpec {
+        kind: CommandKind::Open,
+        name: "open",
+        aliases: &["o"],
+        usage: "open [path]",
+        summary: "Open a folder or camera card",
     },
 ];
 
@@ -185,6 +195,13 @@ pub fn parse_command(input: &str) -> Result<Command, CommandError> {
             PhotoFilter::parse(&words)
                 .map(|f| Command::Browse(Some(f)))
                 .ok_or(CommandError::Usage(spec))
+        }
+        CommandKind::Open => {
+            if argument.is_empty() {
+                Ok(Command::Open(None))
+            } else {
+                Ok(Command::Open(Some(argument)))
+            }
         }
     }
 }
@@ -268,6 +285,11 @@ mod tests {
                 tags: vec![PhotoTag::new("Red", TagColor::Red)],
                 ..PhotoFilter::default()
             })))
+        );
+        assert_eq!(parse_command("open"), Ok(Command::Open(None)));
+        assert_eq!(
+            parse_command("o /tmp/photos"),
+            Ok(Command::Open(Some("/tmp/photos".into())))
         );
     }
 }

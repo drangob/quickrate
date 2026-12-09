@@ -4,6 +4,8 @@ import QuickRateCore
 final class ViewerWindowController: NSWindowController {
     /// Asks the app to open the browser, with a filter to apply or nil to keep the current one.
     var onBrowse: ((PhotoFilter?) -> Void)?
+    /// Asks the app to open a folder (or show the folder picker when nil).
+    var onOpen: ((URL?) -> Void)?
 
     private let library: PhotoLibrary
     private let pipeline: PreviewPipeline
@@ -305,6 +307,19 @@ final class ViewerWindowController: NSWindowController {
             onBrowse?(filter)
             return nil
         }
+        if case .open(let rawPath) = command {
+            if let rawPath {
+                let expanded = (rawPath as NSString).expandingTildeInPath
+                var isDir: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: expanded, isDirectory: &isDir), isDir.boolValue else {
+                    return "Folder not found: \(expanded)"
+                }
+                onOpen?(URL(fileURLWithPath: expanded, isDirectory: true))
+            } else {
+                onOpen?(nil)
+            }
+            return nil
+        }
         guard let photo = currentPhoto else { return "No photos are open." }
 
         switch command {
@@ -320,7 +335,7 @@ final class ViewerWindowController: NSWindowController {
                 }
             }
             jump(to: found)
-        case .browse:
+        case .browse, .open:
             break
         }
         return nil

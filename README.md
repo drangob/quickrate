@@ -53,6 +53,7 @@ It opens a mounted card with a `DCIM` folder automatically. Otherwise press `⌘
 
 | macOS | Linux | Action |
 | --- | --- | --- |
+| `⌘O` | `Ctrl+O` | Open a folder or camera card |
 | `←` `→` | `←` `→` | Previous / next photo, wrapping round at either end |
 | `Home` / `End` | `Home` / `End` | First / last photo |
 | `0`–`5` | `0`–`5` | Set the rating on the JPEG and RAF |
@@ -76,6 +77,7 @@ It opens a mounted card with a `DCIM` folder automatically. Otherwise press `⌘
 | `tag <colour or name>…` | `t` | Adds tags, e.g. `tag red`, `t green keeper`. Colour names map to the seven standard colour tags; anything else becomes a plain named tag |
 | `untag [<colour or name>… \| all]` | `ut` | Removes the named tags, or all of them with `untag` or `untag all` |
 | `browse [filter…]` | `b`, `filter`, `f` | Opens the browser filtered, e.g. `f 3+ red`. `3` or `3*` is exactly three stars, `3+` three or more, `3-` three or fewer, `unrated` none; colour or tag names match any of them, or all with `all`; `jpg`, `raf` or `pairs` filter by file. `browse reset` clears the filter |
+| `open [path]` | `o` | Opens the folder picker, or jumps straight to `path` if given |
 
 Tab completes the highlighted command, `↑`/`↓` change it, `Esc` closes the bar.
 

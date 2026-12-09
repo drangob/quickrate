@@ -97,6 +97,9 @@ pub struct QuickRateApp {
 
     // HUD flash
     flash: Option<FlashMessage>,
+
+    // SD card hot-plug polling (parity with macOS NSWorkspace mount/unmount notifications)
+    last_card_poll: Instant,
 }
 
 impl QuickRateApp {
@@ -155,6 +158,7 @@ impl QuickRateApp {
             last_refilter: Instant::now(),
             refilter_dirty: false,
             flash: None,
+            last_card_poll: Instant::now(),
         };
 
         if let Some(folder) = initial_folder {
@@ -196,6 +200,61 @@ impl QuickRateApp {
                 .unwrap_or_else(|| root.display().to_string())
         ));
         self.generation = self.backend.open_folder(root);
+    }
+
+    fn close_folder(&mut self, message: String, ctx: &egui::Context) {
+        self.root = None;
+        self.photos.clear();
+        self.newest_first.clear();
+        self.sequence.clear();
+        self.browser_matches.clear();
+        self.browser_selected.clear();
+        self.metadata.clear();
+        self.inspected.clear();
+        self.previews.clear();
+        self.preview_lru.clear();
+        self.full_image = None;
+        self.full_image_requested = None;
+        self.thumbnails.clear();
+        self.thumb_lru.clear();
+        self.active_filter = None;
+        self.index = 0;
+        self.displayed_id = None;
+        self.displayed_full_size = None;
+        self.reset_zoom_on_next = true;
+        self.scan_progress = None;
+        self.scan_started = false;
+        self.cmd_open = false;
+        self.flash = None;
+        self.loading_message = Some(message);
+        self.backend.purge_cache();
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title("QuickRate".to_string()));
+    }
+
+    fn poll_mounted_cards(&mut self, ctx: &egui::Context) {
+        const POLL_INTERVAL: Duration = Duration::from_secs(2);
+        let elapsed = self.last_card_poll.elapsed();
+        if elapsed < POLL_INTERVAL {
+            ctx.request_repaint_after(POLL_INTERVAL - elapsed);
+            return;
+        }
+        self.last_card_poll = Instant::now();
+        ctx.request_repaint_after(POLL_INTERVAL);
+
+        if let Some(root) = &self.root {
+            if !root.exists() {
+                let name = root
+                    .file_name()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| root.display().to_string());
+                self.close_folder(
+                    format!("{name} was ejected. Insert a card, or press Ctrl+O to open a folder."),
+                    ctx,
+                );
+            }
+        } else if let Some(card) = mounted_cards().into_iter().next() {
+            self.open_folder(card);
+        }
     }
 
     fn pick_folder(&mut self) {
@@ -658,6 +717,18 @@ impl QuickRateApp {
             self.open_browser(filter);
             return None;
         }
+        if let Command::Open(path) = cmd {
+            if let Some(raw_path) = path {
+                let expanded = expand_tilde(&raw_path);
+                if !expanded.is_dir() {
+                    return Some(format!("Folder not found: {}", expanded.display()));
+                }
+                self.open_folder(expanded);
+            } else {
+                self.pick_folder();
+            }
+            return None;
+        }
         let Some(photo) = self.current_photo().cloned() else {
             return Some("No photos are open.".to_string());
         };
@@ -682,7 +753,7 @@ impl QuickRateApp {
                     });
                 }
             },
-            Command::Browse(_) => {}
+            Command::Browse(_) | Command::Open(_) => {}
         }
         None
     }
@@ -1896,6 +1967,7 @@ impl QuickRateApp {
 impl eframe::App for QuickRateApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain_events(ctx);
+        self.poll_mounted_cards(ctx);
         self.handle_global_shortcuts(ctx);
 
         match self.mode {
@@ -1945,6 +2017,20 @@ fn digit_pressed(i: &egui::InputState) -> Option<i32> {
     } else {
         None
     }
+}
+
+fn expand_tilde(raw: &str) -> PathBuf {
+    if let Some(rest) = raw.strip_prefix("~/")
+        && let Some(home) = dirs::home_dir()
+    {
+        return home.join(rest);
+    }
+    if raw == "~"
+        && let Some(home) = dirs::home_dir()
+    {
+        return home;
+    }
+    PathBuf::from(raw)
 }
 
 fn reveal_in_file_manager(photos: &[Photo]) {

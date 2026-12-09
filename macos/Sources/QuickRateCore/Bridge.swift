@@ -409,6 +409,7 @@ public enum Command: Equatable, Sendable {
     case goTo(PhotoTarget)
     case tag(TagChange)
     case browse(PhotoFilter?)
+    case open(String?)
 }
 
 public enum PhotoTarget: Equatable, Sendable {
@@ -428,7 +429,7 @@ public enum PhotoTarget: Equatable, Sendable {
 
 public struct CommandSpec: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
-        case rate, goTo, tag, untag, browse
+        case rate, goTo, tag, untag, browse, open
 
         init(_ ffi: FfiCommandKind) {
             switch ffi {
@@ -437,6 +438,7 @@ public struct CommandSpec: Equatable, Sendable {
             case .tag: self = .tag
             case .untag: self = .untag
             case .browse: self = .browse
+            case .open: self = .open
             }
         }
     }
@@ -464,7 +466,7 @@ public enum CommandError: Error, Equatable {
     public var message: String {
         switch self {
         case .empty: ""
-        case .unknown(let word): "Unknown command “\(word)”. Try rate, go to, tag, untag or browse."
+        case .unknown(let word): "Unknown command “\(word)”. Try rate, go to, tag, untag, browse or open."
         case .usage(let spec): "Usage: \(spec.usage)"
         }
     }
@@ -483,6 +485,7 @@ public enum CommandParser {
             case .goTo(.name(let s)): return .success(.goTo(.name(s)))
             case .tag(let change): return .success(.tag(TagChange(change)))
             case .browse(let f): return .success(.browse(f.map(PhotoFilter.init)))
+            case .open(let path): return .success(.open(path))
             }
         } catch let error as FfiCommandError {
             switch error {

@@ -19,6 +19,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.build()
         viewer = ViewerWindowController(library: library, pipeline: PreviewPipeline(cache: cache, maxPixelSize: PreviewPipeline.screenPixelSize()))
         viewer.onBrowse = { [weak self] filter in self?.showBrowser(filter: filter) }
+        viewer.onOpen = { [weak self] folder in
+            if let folder {
+                self?.library.open(folder)
+            } else {
+                self?.openDocument(nil)
+            }
+        }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
