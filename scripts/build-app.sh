@@ -2,11 +2,26 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-./scripts/build-bindings.sh release
+ARCH="${1:-}"
+if [[ -n "$ARCH" ]]; then
+  case "$ARCH" in
+    arm64) RUST_TARGET="aarch64-apple-darwin" ;;
+    x86_64) RUST_TARGET="x86_64-apple-darwin" ;;
+    *) echo "Unsupported arch: $ARCH" >&2; exit 1 ;;
+  esac
+  ./scripts/build-bindings.sh release "$RUST_TARGET"
+else
+  ./scripts/build-bindings.sh release
+fi
 
 cd macos
-swift build -c release --product QuickRate
-binary="$(swift build -c release --show-bin-path)/QuickRate"
+if [[ -n "$ARCH" ]]; then
+  swift build -c release --arch "$ARCH" --product QuickRate
+  binary="$(swift build -c release --arch "$ARCH" --show-bin-path)/QuickRate"
+else
+  swift build -c release --product QuickRate
+  binary="$(swift build -c release --show-bin-path)/QuickRate"
+fi
 
 app=../build/QuickRate.app
 rm -rf "$app"

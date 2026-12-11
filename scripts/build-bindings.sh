@@ -3,16 +3,22 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PROFILE="${1:-debug}"
+TARGET="${2:-}"
 
 cd "${ROOT_DIR}"
 
+CARGO_ARGS=(-p quickrate-core)
 if [[ "${PROFILE}" == "release" ]]; then
-  cargo build -p quickrate-core --release
-  LIB_DIR="${ROOT_DIR}/target/release"
-else
-  cargo build -p quickrate-core
-  LIB_DIR="${ROOT_DIR}/target/debug"
+  CARGO_ARGS+=(--release)
 fi
+if [[ -n "${TARGET}" ]]; then
+  CARGO_ARGS+=(--target "${TARGET}")
+  LIB_DIR="${ROOT_DIR}/target/${TARGET}/${PROFILE}"
+else
+  LIB_DIR="${ROOT_DIR}/target/${PROFILE}"
+fi
+
+cargo build "${CARGO_ARGS[@]}"
 
 GEN_DIR="${ROOT_DIR}/macos/Sources/QuickRateCore/Generated"
 FFI_DIR="${ROOT_DIR}/macos/Sources/QuickRateCoreFFI"
